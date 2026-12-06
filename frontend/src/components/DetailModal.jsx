@@ -19,21 +19,41 @@ export default function DetailModal({ item, onClose }) {
   if (!item) return null;
 
   const isVideo = item.total_frames_analyzed !== undefined || !!item.video_url;
-  const isDeepfakeImage = !isVideo && (item.fake_confidence !== undefined || item.face_detected !== undefined);
+  const isDeepfakeImage =
+    !isVideo && (item.fake_confidence !== undefined || item.face_detected !== undefined);
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal-container" onClick={(e) => e.stopPropagation()}>
+      <div
+        className="modal-container"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="detail-modal-title"
+        onClick={(e) => e.stopPropagation()}
+      >
         {/* Modal Header */}
         <div className="modal-header">
-          <div className="modal-title mono">
+          <div className="modal-title" id="detail-modal-title">
             <FileText size={16} className="text-highlight" />
-            <span>
-              {isVideo ? "VIDEO AUDIT INSPECTION" : isDeepfakeImage ? "DEEPFAKE AUDIT INSPECTION" : "QUALITY AUDIT INSPECTION"}: {item.filename}
+            <span className="serif modal-title-heading">
+              {isVideo
+                ? "Video Audit Inspection"
+                : isDeepfakeImage
+                ? "Deepfake Audit Inspection"
+                : "Quality Audit Inspection"}
+              :
             </span>
-            <span className="text-muted">(ID: #{item.id})</span>
+            <span className="modal-filename">{item.filename}</span>
+            <span className="text-muted mono tabular" style={{ fontSize: "0.78rem" }}>
+              #{item.id}
+            </span>
           </div>
-          <button className="btn btn-ghost modal-close-btn" onClick={onClose}>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm modal-close-btn"
+            onClick={onClose}
+            aria-label="Close modal"
+          >
             <X size={18} />
           </button>
         </div>
@@ -60,7 +80,7 @@ export default function DetailModal({ item, onClose }) {
           </div>
 
           {!isVideo && item.statistics && (
-            <div style={{ marginTop: "1.25rem" }}>
+            <div style={{ marginTop: "1.5rem" }}>
               <MetricsMatrix
                 statistics={item.statistics}
                 pipeline={isDeepfakeImage ? "deepfake" : "quality"}

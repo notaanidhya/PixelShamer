@@ -1,5 +1,6 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import Header from "./components/Header";
+import OverviewHome from "./components/OverviewHome";
 import UploadZone from "./components/UploadZone";
 import ImageViewer from "./components/ImageViewer";
 import VideoTimelineViewer from "./components/VideoTimelineViewer";
@@ -8,7 +9,6 @@ import DeepfakePanel from "./components/DeepfakePanel";
 import VideoDeepfakePanel from "./components/VideoDeepfakePanel";
 import MetricsMatrix from "./components/MetricsMatrix";
 import HistoryTable from "./components/HistoryTable";
-import WalkthroughTour from "./components/WalkthroughTour";
 import {
   analyzeImage,
   analyzeDeepfake,
@@ -16,31 +16,55 @@ import {
   getPresetAnalysis,
   getFileMediaType,
 } from "./api/client";
-import { AlertCircle, X } from "lucide-react";
+import { Activity, AlertCircle, ShieldCheck, X } from "lucide-react";
 import "./App.css";
 
+const HASH_TO_TAB = {
+  "#overview": "overview",
+  "#workbench": "workspace",
+  "#history": "history",
+};
+
+const TAB_TO_HASH = {
+  overview: "#overview",
+  workspace: "#workbench",
+  history: "#history",
+};
+
+function getInitialTab() {
+  if (typeof window === "undefined") return "overview";
+  return HASH_TO_TAB[window.location.hash] || "overview";
+}
+
 export default function App() {
-  const [activeTab, setActiveTab] = useState("workspace");
+  const [activeTab, setActiveTab] = useState(getInitialTab);
   const [activePipeline, setActivePipeline] = useState("quality"); // "quality" | "deepfake"
   const [activeResult, setActiveResult] = useState(null);
   const [previewUrl, setPreviewUrl] = useState(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [errorMsg, setErrorMsg] = useState(null);
-  const [isTourOpen, setIsTourOpen] = useState(false);
   const [mediaType, setMediaType] = useState("image"); // "image" | "video"
   const [uploadProgress, setUploadProgress] = useState(null);
 
-  // Auto-launch walkthrough for first-time visitors or on new tour updates
+  // Sync tab selection with URL hash so browser back/forward works cleanly
+  const navigateToTab = useCallback((tab) => {
+    setActiveTab(tab);
+    const targetHash = TAB_TO_HASH[tab] || "#overview";
+    if (typeof window !== "undefined" && window.location.hash !== targetHash) {
+      window.history.pushState(null, "", targetHash);
+    }
+    if (typeof window !== "undefined") {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  }, []);
+
   useEffect(() => {
-    try {
-      const hasSeenTour = localStorage.getItem("pixelshamer_tour_seen_v2");
-      if (!hasSeenTour) {
-        const timer = setTimeout(() => {
-          setIsTourOpen(true);
-        }, 800);
-        return () => clearTimeout(timer);
-      }
-    } catch (e) {}
+    const onHashChange = () => {
+      const nextTab = HASH_TO_TAB[window.location.hash] || "overview";
+      setActiveTab(nextTab);
+    };
+    window.addEventListener("hashchange", onHashChange);
+    return () => window.removeEventListener("hashchange", onHashChange);
   }, []);
 
   // Revoke blob URLs when previewUrl changes to prevent browser memory leaks
@@ -68,11 +92,9 @@ export default function App() {
     setActiveResult(null);
     setUploadProgress(null);
 
-    // Detect media type
     const detectedType = getFileMediaType(file);
     setMediaType(detectedType);
 
-    // For video: create a local object URL so the video player shows immediately
     const localUrl = URL.createObjectURL(file);
     setPreviewUrl(localUrl);
     setIsAnalyzing(true);
@@ -81,16 +103,13 @@ export default function App() {
       let data;
 
       if (detectedType === "video") {
-        // If user drops video while in quality mode, auto-switch to deepfake pipeline
         if (activePipeline !== "deepfake" && activePipeline !== "video_deepfake") {
           setActivePipeline("deepfake");
         }
         data = await analyzeVideoDeepfake(file, (pct) => setUploadProgress(pct));
       } else if (activePipeline === "deepfake" || activePipeline === "video_deepfake") {
-        // Image deepfake analysis
         data = await analyzeDeepfake(file);
       } else {
-        // Image quality analysis
         data = await analyzeImage(file);
       }
 
@@ -105,18 +124,18 @@ export default function App() {
     }
   };
 
-  const handlePresetSelected = async (preset) => {
+  const handlePresetSelected = async (preset, pipelineOverride = null) => {
     if (!preset) return;
+    const targetPipeline = pipelineOverride || activePipeline;
     setErrorMsg(null);
     setActiveResult(null);
     setPreviewUrl(preset.file);
-    setMediaType("image"); // All presets are images
+    setMediaType("image");
     setIsAnalyzing(true);
     setUploadProgress(null);
 
     try {
-      if (activePipeline === "deepfake" || activePipeline === "video_deepfake") {
-        // Deepfake preset: fetch sample blob and execute deepfake analysis
+      if (targetPipeline === "deepfake" || targetPipeline === "video_deepfake") {
         const response = await fetch(preset.file);
         if (!response.ok) throw new Error(`Preset file not found: ${preset.file}`);
         const blob = await response.blob();
@@ -125,13 +144,11 @@ export default function App() {
         const data = await analyzeDeepfake(file);
         setActiveResult(data);
       } else {
-        // Quality preset: 1. Fast path: load pre-computed telemetry directly from DB
         try {
           const data = await getPresetAnalysis(preset.id);
           setActiveResult(data);
         } catch (err) {
           console.warn("Fast preset fetch failed, falling back to direct analysis...", err);
-          // Fallback: fetch blob and run standard quality analysis
           const response = await fetch(preset.file);
           const blob = await response.blob();
           const filename = preset.file.split("/").pop();
@@ -149,38 +166,35 @@ export default function App() {
     }
   };
 
-  const handleTourLoadPreset = async (presetId = "defect") => {
-    const presetFileMap = {
-      clean: { id: "clean", file: "/samples/sample_pristine___clean.jpg" },
-      defect: { id: "defect", file: "/samples/sample_synthetic_defect.jpg" },
-      blur: { id: "blur", file: "/samples/sample_blur_defocus.jpg" },
-      noise: { id: "noise", file: "/samples/sample_gaussian_noise.jpg" },
-    };
-    const targetPreset = presetFileMap[presetId] || presetFileMap["defect"];
-    handlePresetSelected(targetPreset);
+  const handleLaunchWorkbench = (pipeline = "quality") => {
+    if (pipeline !== activePipeline) {
+      handlePipelineChange(pipeline);
+    }
+    navigateToTab("workspace");
+  };
+
+  const handleLaunchSample = (pipeline, preset) => {
+    if (pipeline !== activePipeline) {
+      setActivePipeline(pipeline);
+    }
+    navigateToTab("workspace");
+    handlePresetSelected(preset, pipeline);
   };
 
   // Determine which viewer and panel to show
   const isVideoResult = mediaType === "video";
   const showVideoPanel = (activePipeline === "deepfake" || activePipeline === "video_deepfake") && isVideoResult;
   const showImageDeepfakePanel = (activePipeline === "deepfake" || activePipeline === "video_deepfake") && !isVideoResult;
-  const showQualityPanel = activePipeline === "quality";
 
   return (
     <div className="app-container">
-      {/* Header with Navigation and Live Health Status */}
-      <Header
-        activeTab={activeTab}
-        onTabChange={setActiveTab}
-        activePipeline={activePipeline}
-        onPipelineChange={handlePipelineChange}
-        onStartTour={() => setIsTourOpen(true)}
-      />
+      {/* Unified Light Header Navigation & Live Health Status */}
+      <Header activeTab={activeTab} onTabChange={navigateToTab} />
 
       <main className="main-content">
         {/* Global Error Banner */}
-        {errorMsg && (
-          <div className="error-banner mono">
+        {errorMsg && activeTab !== "overview" && (
+          <div className="error-banner">
             <div className="error-content">
               <AlertCircle size={16} className="text-status-defective" />
               <span>{errorMsg}</span>
@@ -191,9 +205,59 @@ export default function App() {
           </div>
         )}
 
-        {/* View Switcher */}
-        {activeTab === "workspace" ? (
+        {/* Primary View Switcher */}
+        {activeTab === "overview" ? (
+          <OverviewHome
+            onLaunchWorkbench={handleLaunchWorkbench}
+            onLaunchSample={handleLaunchSample}
+            onOpenHistory={() => navigateToTab("history")}
+          />
+        ) : activeTab === "workspace" ? (
           <div className="workspace-view">
+            {/* Workbench Mode Bar — prominent, compact pipeline switcher on left */}
+            <div className="workbench-topbar">
+              <div className="workbench-mode-row">
+                <span className="mode-label">Pipeline</span>
+                <div className="pipeline-switcher" role="tablist" aria-label="Forensic Pipeline">
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={activePipeline === "quality"}
+                    className={`pipeline-btn ${activePipeline === "quality" ? "active" : ""}`}
+                    onClick={() => handlePipelineChange("quality")}
+                    title="Switch to Image Quality Assessment & Surface Defect Localization"
+                  >
+                    <Activity size={14} />
+                    <span>Quality &amp; Defect</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={activePipeline === "deepfake" || activePipeline === "video_deepfake"}
+                    className={`pipeline-btn ${(activePipeline === "deepfake" || activePipeline === "video_deepfake") ? "active" : ""}`}
+                    onClick={() => handlePipelineChange("deepfake")}
+                    title="Switch to Deepfake Face Forgery Detection & Grad-CAM Analysis"
+                  >
+                    <ShieldCheck size={14} />
+                    <span>Deepfake Detection</span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="workbench-heading">
+                <h1 className="workbench-title serif">
+                  {activePipeline === "deepfake" || activePipeline === "video_deepfake"
+                    ? "Deepfake Image & Video Forensics"
+                    : "Quality & Defect Assessment"}
+                </h1>
+                <p className="workbench-subtitle">
+                  {activePipeline === "deepfake" || activePipeline === "video_deepfake"
+                    ? "Upload a portrait or video clip to inspect neural synthesis probability and Grad-CAM heatmaps."
+                    : "Upload or paste an image to compute 22 vision metrics, defect severity, and residual heatmaps."}
+                </p>
+              </div>
+            </div>
+
             {/* Upload Zone — accepts images and (in deepfake mode) videos */}
             <UploadZone
               onFileSelected={handleFileSelected}
@@ -249,15 +313,6 @@ export default function App() {
           <HistoryTable activePipeline={activePipeline} onPipelineChange={setActivePipeline} />
         )}
       </main>
-
-      {/* Interactive Walkthrough Tour */}
-      <WalkthroughTour
-        isOpen={isTourOpen}
-        onClose={() => setIsTourOpen(false)}
-        onSwitchTab={setActiveTab}
-        onLoadPreset={handleTourLoadPreset}
-        hasActiveResult={!!activeResult}
-      />
     </div>
   );
 }

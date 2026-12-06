@@ -1,6 +1,7 @@
-import React, { useState, useRef, useEffect, useCallback } from "react";
-import { Play, Pause, Film, Eye, Zap, Layers } from "lucide-react";
+import React, { useState, useRef, useCallback } from "react";
+import { Play, Pause, Film, Eye, Layers } from "lucide-react";
 import { getAssetUrl, formatLocalTimestamp } from "../api/client";
+import { UploadIllustration, VerdictGlyph } from "./ThemeIcons";
 
 /**
  * VideoTimelineViewer
@@ -10,31 +11,34 @@ import { getAssetUrl, formatLocalTimestamp } from "../api/client";
  */
 export default function VideoTimelineViewer({ result, previewUrl, isAnalyzing, uploadProgress }) {
   const videoRef = useRef(null);
-  const [isPlaying, setIsPlaying] = useState(false);
-  const [currentTime, setCurrentTime] = useState(0);
-  const [duration, setDuration] = useState(0);
-  const [selectedFrameIdx, setSelectedFrameIdx] = useState(null);
-  const [showHeatmap, setShowHeatmap] = useState(false);
+  const [playbackState, setPlaybackState] = useState({ resultId: null, isPlaying: false, currentTime: 0, duration: 0 });
+  const [selectionState, setSelectionState] = useState({ resultId: null, frameIdx: null, showHeatmap: false });
 
+  const currentResultId = result?.id ?? null;
   const videoSrc = result?.video_url ? getAssetUrl(result.video_url) : previewUrl;
   const heatmapSrc = result?.heatmap_url ? getAssetUrl(result.heatmap_url) : null;
   const timeline = result?.timeline || [];
   const peakIdx = timeline.findIndex((f) => f.is_peak_anomaly);
 
-  // Reset on new result
-  useEffect(() => {
-    setSelectedFrameIdx(null);
-    setShowHeatmap(false);
-    setIsPlaying(false);
-    setCurrentTime(0);
-  }, [result?.id]);
+  const isCurrentSelection = selectionState.resultId === currentResultId;
+  const selectedFrameIdx = isCurrentSelection
+    ? selectionState.frameIdx
+    : (peakIdx >= 0 ? peakIdx : null);
+  const showHeatmap = isCurrentSelection ? selectionState.showHeatmap : false;
 
-  // Auto-select peak anomaly frame when result arrives
-  useEffect(() => {
-    if (peakIdx >= 0 && selectedFrameIdx === null) {
-      setSelectedFrameIdx(peakIdx);
-    }
-  }, [peakIdx, selectedFrameIdx]);
+  const isCurrentPlayback = playbackState.resultId === currentResultId;
+  const isPlaying = isCurrentPlayback ? playbackState.isPlaying : false;
+  const currentTime = isCurrentPlayback ? playbackState.currentTime : 0;
+  const duration = isCurrentPlayback ? playbackState.duration : 0;
+
+  const setShowHeatmapForResult = (updater) => {
+    setSelectionState((prev) => {
+      const baseIdx = prev.resultId === currentResultId ? prev.frameIdx : (peakIdx >= 0 ? peakIdx : null);
+      const baseShow = prev.resultId === currentResultId ? prev.showHeatmap : false;
+      const nextShow = typeof updater === "function" ? updater(baseShow) : updater;
+      return { resultId: currentResultId, frameIdx: baseIdx, showHeatmap: nextShow };
+    });
+  };
 
   const handlePlayPause = () => {
     if (!videoRef.current) return;
@@ -42,35 +46,48 @@ export default function VideoTimelineViewer({ result, previewUrl, isAnalyzing, u
       const playPromise = videoRef.current.play();
       if (playPromise !== undefined) {
         playPromise
-          .then(() => setIsPlaying(true))
+          .then(() => {
+            setPlaybackState((prev) => ({ ...prev, resultId: currentResultId, isPlaying: true }));
+          })
           .catch((err) => {
             console.warn("Video play aborted or failed:", err);
-            setIsPlaying(false);
+            setPlaybackState((prev) => ({ ...prev, resultId: currentResultId, isPlaying: false }));
           });
       }
     } else {
       videoRef.current.pause();
-      setIsPlaying(false);
+      setPlaybackState((prev) => ({ ...prev, resultId: currentResultId, isPlaying: false }));
     }
   };
 
   const handleTimeUpdate = () => {
     if (!videoRef.current) return;
-    setCurrentTime(videoRef.current.currentTime);
+    const t = videoRef.current.currentTime;
+    setPlaybackState((prev) => ({ ...prev, resultId: currentResultId, currentTime: t }));
   };
 
   const handleLoadedMetadata = () => {
     if (!videoRef.current) return;
-    setDuration(videoRef.current.duration);
+    const d = videoRef.current.duration;
+    setPlaybackState({
+      resultId: currentResultId,
+      isPlaying: false,
+      currentTime: 0,
+      duration: d,
+    });
   };
 
   const handleFrameClick = useCallback((frame, idx) => {
-    setSelectedFrameIdx(idx);
+    setSelectionState((prev) => ({
+      resultId: currentResultId,
+      frameIdx: idx,
+      showHeatmap: prev.resultId === currentResultId ? prev.showHeatmap : false,
+    }));
     if (videoRef.current && frame.timestamp_sec != null) {
       videoRef.current.currentTime = frame.timestamp_sec;
-      setCurrentTime(frame.timestamp_sec);
+      setPlaybackState((prev) => ({ ...prev, resultId: currentResultId, currentTime: frame.timestamp_sec }));
     }
-  }, []);
+  }, [currentResultId]);
 
   const formatTime = (s) => {
     if (!s && s !== 0) return "—";
@@ -80,9 +97,9 @@ export default function VideoTimelineViewer({ result, previewUrl, isAnalyzing, u
   };
 
   const getBarColor = (prob) => {
-    if (prob >= 0.65) return "var(--color-rose, #ef4444)";
-    if (prob >= 0.40) return "var(--color-amber, #f59e0b)";
-    return "var(--color-emerald, #10b981)";
+    if (prob >= 0.65) return "var(--status-defective)";
+    if (prob >= 0.40) return "var(--status-degraded)";
+    return "var(--status-acceptable)";
   };
 
   const selectedFrame = selectedFrameIdx !== null ? timeline[selectedFrameIdx] : null;
@@ -97,18 +114,22 @@ export default function VideoTimelineViewer({ result, previewUrl, isAnalyzing, u
 
         {/* Heatmap toggle — only when a peak frame with heatmap is selected */}
         {heatmapSrc && selectedFrameIdx === peakIdx && !isAnalyzing && (
-          <div className="view-mode-tabs mono">
+          <div className="view-mode-tabs">
             <button
+              type="button"
               className={`mode-tab ${!showHeatmap ? "active" : ""}`}
-              onClick={() => setShowHeatmap(false)}
+              onClick={() => setShowHeatmapForResult(false)}
             >
-              <Play size={11} /> Video
+              <Play size={12} />
+              <span>Video</span>
             </button>
             <button
+              type="button"
               className={`mode-tab ${showHeatmap ? "active" : ""}`}
-              onClick={() => setShowHeatmap(true)}
+              onClick={() => setShowHeatmapForResult(true)}
             >
-              <Eye size={11} /> Peak Frame Heatmap
+              <Eye size={12} />
+              <span>Peak Frame Heatmap</span>
             </button>
           </div>
         )}
@@ -116,69 +137,53 @@ export default function VideoTimelineViewer({ result, previewUrl, isAnalyzing, u
 
       <div className="image-viewport-container">
         {isAnalyzing ? (
-          /* Uploading / Analyzing state */
-          <div className="empty-viewport mono" style={{ flexDirection: "column", gap: "1rem" }}>
-            <Film size={36} className="text-muted" style={{ animation: "pulse 1.5s infinite" }} />
+          <div className="empty-viewport">
+            <UploadIllustration size={56} mode="deepfake" />
             {uploadProgress != null && uploadProgress < 100 ? (
               <>
-                <span>Uploading video... {uploadProgress}%</span>
-                <div style={{ width: "200px", height: "4px", background: "var(--border-color)", borderRadius: "2px" }}>
-                  <div style={{ width: `${uploadProgress}%`, height: "100%", background: "var(--color-highlight)", borderRadius: "2px", transition: "width 0.3s" }} />
+                <span>Uploading video… <span className="mono tabular">{uploadProgress}%</span></span>
+                <div className="upload-progress-track">
+                  <div className="upload-progress-fill" style={{ width: `${uploadProgress}%` }} />
                 </div>
               </>
             ) : (
-              <span className="text-highlight">Running Spatio-Temporal Neural Inference...</span>
+              <span className="text-highlight font-semibold">
+                Running Spatio-Temporal Neural Inference…
+              </span>
             )}
           </div>
         ) : videoSrc && !showHeatmap ? (
-          /* Video player */
-          <div className="image-canvas-wrapper" style={{ position: "relative" }}>
+          <div className="image-canvas-wrapper video-canvas-wrapper">
             <video
               ref={videoRef}
               src={videoSrc}
-              className="canvas-image base-layer"
+              className="canvas-image base-layer video-element"
               onTimeUpdate={handleTimeUpdate}
               onLoadedMetadata={handleLoadedMetadata}
-              onEnded={() => setIsPlaying(false)}
-              style={{ cursor: "pointer", maxHeight: "320px", objectFit: "contain", background: "#000" }}
+              onEnded={() => setPlaybackState((prev) => ({ ...prev, resultId: currentResultId, isPlaying: false }))}
               onClick={handlePlayPause}
               playsInline
             />
-            {/* Play/Pause overlay hint */}
             {!isPlaying && (
-              <div
-                style={{
-                  position: "absolute", inset: 0, display: "flex",
-                  alignItems: "center", justifyContent: "center",
-                  background: "rgba(0,0,0,0.25)", cursor: "pointer",
-                  borderRadius: "4px"
-                }}
-                onClick={handlePlayPause}
-              >
-                <div style={{
-                  background: "rgba(0,0,0,0.6)", borderRadius: "50%",
-                  width: "48px", height: "48px", display: "flex",
-                  alignItems: "center", justifyContent: "center"
-                }}>
-                  <Play size={22} color="white" />
+              <div className="video-play-overlay" onClick={handlePlayPause}>
+                <div className="video-play-circle">
+                  <Play size={20} />
                 </div>
               </div>
             )}
           </div>
         ) : videoSrc && showHeatmap && heatmapSrc ? (
-          /* Grad-CAM heatmap of peak anomaly frame */
           <div className="image-canvas-wrapper">
             <img
               src={heatmapSrc}
               alt="Peak Anomaly Frame — Grad-CAM Heatmap"
-              className="canvas-image base-layer"
-              style={{ maxHeight: "320px", objectFit: "contain" }}
+              className="canvas-image base-layer video-element"
             />
           </div>
         ) : (
-          <div className="empty-viewport mono">
-            <Film size={36} className="text-muted" />
-            <span>Drop a video or image above to begin forensic inspection.</span>
+          <div className="empty-viewport">
+            <UploadIllustration size={56} mode="deepfake" />
+            <span>Drop a video clip or portrait above to begin forensic inspection.</span>
           </div>
         )}
       </div>
@@ -186,44 +191,54 @@ export default function VideoTimelineViewer({ result, previewUrl, isAnalyzing, u
       {/* Frame Anomaly Timeline Chart */}
       {!isAnalyzing && timeline.length > 0 && (
         <div className="timeline-section">
-          {/* Video playback bar + time */}
           {duration > 0 && (
-            <div className="timeline-playback-row mono">
-              <button className="timeline-playpause-btn" onClick={handlePlayPause}>
-                {isPlaying ? <Pause size={12} /> : <Play size={12} />}
+            <div className="timeline-playback-row">
+              <button
+                type="button"
+                className="timeline-playpause-btn"
+                onClick={handlePlayPause}
+                aria-label={isPlaying ? "Pause video" : "Play video"}
+              >
+                {isPlaying ? <Pause size={13} /> : <Play size={13} />}
               </button>
-              <div className="timeline-seek-track" onClick={(e) => {
-                if (!videoRef.current) return;
-                const rect = e.currentTarget.getBoundingClientRect();
-                const ratio = (e.clientX - rect.left) / rect.width;
-                videoRef.current.currentTime = ratio * duration;
-              }}>
+              <div
+                className="timeline-seek-track"
+                onClick={(e) => {
+                  if (!videoRef.current) return;
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  const ratio = (e.clientX - rect.left) / rect.width;
+                  videoRef.current.currentTime = ratio * duration;
+                }}
+              >
                 <div
                   className="timeline-seek-fill"
                   style={{ width: `${(currentTime / duration) * 100}%` }}
                 />
               </div>
-              <span className="text-muted" style={{ fontSize: "10px", minWidth: "60px" }}>
+              <span className="timeline-time-readout mono tabular">
                 {formatTime(currentTime)} / {formatTime(duration)}
               </span>
             </div>
           )}
 
-          {/* Frame bars */}
-          <div className="timeline-chart-header mono">
-            <Layers size={12} className="text-muted" />
-            <span className="text-muted">Frame-by-Frame Anomaly Timeline — click to seek</span>
+          <div className="timeline-chart-header">
+            <span className="timeline-chart-label">
+              <Layers size={13} className="text-muted" />
+              <span>Frame-by-Frame Anomaly Timeline — click a bar to seek</span>
+            </span>
             {peakIdx >= 0 && (
-              <span style={{ color: "var(--color-rose)", fontSize: "10px" }}>
-                <Zap size={10} style={{ display: "inline", verticalAlign: "middle" }} /> Peak @ {formatTime(timeline[peakIdx]?.timestamp_sec)}
+              <span className="timeline-peak-hint mono tabular">
+                <VerdictGlyph variant="peak" size={16} />
+                <span>Peak @ {formatTime(timeline[peakIdx]?.timestamp_sec)}</span>
               </span>
             )}
           </div>
+
           <div className="timeline-bars-row">
             {timeline.map((frame, idx) => {
               const isSelected = selectedFrameIdx === idx;
               const isPeak = frame.is_peak_anomaly;
-              const barH = Math.max(8, Math.round(frame.fake_probability * 60));
+              const barH = Math.max(10, Math.round(frame.fake_probability * 70));
               const barColor = getBarColor(frame.fake_probability);
 
               return (
@@ -235,7 +250,7 @@ export default function VideoTimelineViewer({ result, previewUrl, isAnalyzing, u
                 >
                   {isPeak && (
                     <span className="timeline-peak-marker">
-                      <Zap size={9} color="var(--color-rose)" />
+                      <VerdictGlyph variant="peak" size={13} />
                     </span>
                   )}
                   <div
@@ -243,37 +258,40 @@ export default function VideoTimelineViewer({ result, previewUrl, isAnalyzing, u
                     style={{
                       height: `${barH}px`,
                       background: barColor,
-                      opacity: isSelected ? 1 : 0.65,
-                      boxShadow: isPeak ? `0 0 6px ${barColor}` : "none"
+                      opacity: isSelected ? 1 : 0.72,
                     }}
                   />
-                  <span className="timeline-bar-label mono">{idx + 1}</span>
+                  <span className="timeline-bar-label mono tabular">{idx + 1}</span>
                 </div>
               );
             })}
           </div>
 
-          {/* Selected frame detail */}
           {selectedFrame && (
-            <div className="timeline-frame-detail mono">
-              <span>
-                Frame {selectedFrame.frame_index + 1} — {formatTime(selectedFrame.timestamp_sec)} —{" "}
-                <span style={{ color: getBarColor(selectedFrame.fake_probability), fontWeight: "bold" }}>
+            <div className="timeline-frame-detail">
+              <span className="timeline-frame-summary">
+                <span className="mono tabular">
+                  Frame {selectedFrame.frame_index + 1} · {formatTime(selectedFrame.timestamp_sec)}
+                </span>
+                <span className="flow-dot">·</span>
+                <span className="mono tabular font-bold" style={{ color: getBarColor(selectedFrame.fake_probability) }}>
                   {(selectedFrame.fake_probability * 100).toFixed(1)}% forgery confidence
                 </span>
                 {selectedFrame.is_peak_anomaly && (
-                  <span style={{ color: "var(--color-rose)", marginLeft: "8px" }}>
-                    ⚡ PEAK ANOMALY
+                  <span className="timeline-peak-badge">
+                    <VerdictGlyph variant="peak" size={15} />
+                    <span>Peak Anomaly</span>
                   </span>
                 )}
               </span>
               {heatmapSrc && selectedFrame.is_peak_anomaly && (
                 <button
-                  className="timeline-heatmap-btn mono"
-                  onClick={() => setShowHeatmap((v) => !v)}
+                  type="button"
+                  className="timeline-heatmap-btn"
+                  onClick={() => setShowHeatmapForResult((v) => !v)}
                 >
-                  {showHeatmap ? <Film size={11} /> : <Eye size={11} />}
-                  {showHeatmap ? "Back to Video" : "View Grad-CAM Heatmap"}
+                  {showHeatmap ? <Film size={12} /> : <Eye size={12} />}
+                  <span>{showHeatmap ? "Back to Video" : "View Grad-CAM Heatmap"}</span>
                 </button>
               )}
             </div>
@@ -284,25 +302,27 @@ export default function VideoTimelineViewer({ result, previewUrl, isAnalyzing, u
       {/* Footer metadata */}
       {(videoSrc || result) && !isAnalyzing && (
         <div className="viewport-footer">
-          <div className="viewport-meta mono">
+          <div className="viewport-meta">
             <span className="meta-item">
-              <span className="text-muted">FILE:</span>{" "}
-              {result?.filename || "Video Input"}
+              <span className="meta-label">File</span>{" "}
+              <span className="mono tabular">{result?.filename || "Video Input"}</span>
             </span>
             {result?.duration_seconds > 0 && (
               <span className="meta-item">
-                <span className="text-muted">DURATION:</span> {result.duration_seconds.toFixed(1)}s
+                <span className="meta-label">Duration</span>{" "}
+                <span className="mono tabular">{result.duration_seconds.toFixed(1)}s</span>
               </span>
             )}
             {result?.total_frames_analyzed && (
               <span className="meta-item">
-                <span className="text-muted">FRAMES:</span> {result.total_frames_analyzed} sampled
+                <span className="meta-label">Frames</span>{" "}
+                <span className="mono tabular">{result.total_frames_analyzed} sampled</span>
               </span>
             )}
             {result?.processed_at && (
               <span className="meta-item">
-                <span className="text-muted">ANALYZED:</span>{" "}
-                {formatLocalTimestamp(result.processed_at, "time")}
+                <span className="meta-label">Analyzed</span>{" "}
+                <span className="mono tabular">{formatLocalTimestamp(result.processed_at, "time")}</span>
               </span>
             )}
           </div>

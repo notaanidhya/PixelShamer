@@ -1,6 +1,48 @@
 import React from "react";
-import { ShieldCheck, AlertTriangle, AlertOctagon, HelpCircle, Eye, Cpu, Zap } from "lucide-react";
+import { ShieldCheck, Eye, Cpu } from "lucide-react";
 import { formatLocalTimestamp } from "../api/client";
+import { DeepfakePipelineIcon, VerdictGlyph } from "./ThemeIcons";
+
+function getVerdictMeta(verdict) {
+  switch (verdict) {
+    case "AUTHENTIC":
+      return {
+        statusClass: "authentic",
+        glyph: "authentic",
+        label: "Authentic Face",
+        color: "var(--status-acceptable)",
+        description:
+          "Natural organic skin texture, coherent eye reflections, and absence of synthetic boundary seams.",
+      };
+    case "SUSPICIOUS":
+      return {
+        statusClass: "suspicious",
+        glyph: "suspicious",
+        label: "Suspicious Synthesis",
+        color: "var(--status-degraded)",
+        description:
+          "Borderline facial frequency anomalies or boundary blending inconsistencies detected.",
+      };
+    case "LIKELY_FAKE":
+      return {
+        statusClass: "likely_fake",
+        glyph: "likely_fake",
+        label: "Likely Deepfake",
+        color: "var(--status-defective)",
+        description:
+          "Strong neural synthesis fingerprints, boundary gradient anomalies, or GAN upsampling artifacts.",
+      };
+    default:
+      return {
+        statusClass: "unknown",
+        glyph: "neutral",
+        label: "No Face Localized",
+        color: "var(--text-muted)",
+        description:
+          "No frontal human face was localized in the image. Please upload a clear face portrait.",
+      };
+  }
+}
 
 export default function DeepfakePanel({ result, isAnalyzing }) {
   if (isAnalyzing) {
@@ -9,13 +51,13 @@ export default function DeepfakePanel({ result, isAnalyzing }) {
         <div className="panel-header">
           <div className="panel-title">
             <Cpu size={15} className="spin text-highlight" />
-            <span>Neural Forensics in Progress...</span>
+            <span>Neural Forensics in Progress…</span>
           </div>
         </div>
-        <div className="analyzing-skeleton mono">
-          <div className="skeleton-line-long"></div>
-          <div className="skeleton-line-short"></div>
-          <div className="skeleton-grid"></div>
+        <div className="analyzing-skeleton">
+          <div className="skeleton-line-long" />
+          <div className="skeleton-line-short" />
+          <div className="skeleton-grid" />
         </div>
       </div>
     );
@@ -27,11 +69,11 @@ export default function DeepfakePanel({ result, isAnalyzing }) {
         <div className="panel-header">
           <div className="panel-title">
             <ShieldCheck size={15} />
-            <span>Deepfake Forensics & Face Diagnostics</span>
+            <span>Deepfake Forensics &amp; Face Diagnostics</span>
           </div>
         </div>
-        <div className="empty-diagnostics mono">
-          <Cpu size={32} className="text-muted" />
+        <div className="empty-diagnostics">
+          <DeepfakePipelineIcon size={46} />
           <span>Awaiting facial image. Load a sample benchmark or upload an image to execute forensics.</span>
         </div>
       </div>
@@ -41,101 +83,51 @@ export default function DeepfakePanel({ result, isAnalyzing }) {
   const fakePct = (result.fake_confidence * 100).toFixed(1);
   const verdict = result.verdict || "UNKNOWN";
   const stats = result.statistics || {};
-
-  const getVerdictStyle = (v) => {
-    switch (v) {
-      case "AUTHENTIC":
-        return {
-          badgeClass: "badge-authentic",
-          icon: <ShieldCheck size={18} className="text-emerald-400" />,
-          label: "AUTHENTIC FACE",
-          color: "var(--color-emerald, #10b981)",
-          bg: "rgba(16, 185, 129, 0.12)",
-          description: "Natural organic skin texture, coherent eye reflections, and absence of synthetic boundary seams."
-        };
-      case "SUSPICIOUS":
-        return {
-          badgeClass: "badge-suspicious",
-          icon: <AlertTriangle size={18} className="text-amber-400" />,
-          label: "SUSPICIOUS SYNTHESIS",
-          color: "var(--color-amber, #f59e0b)",
-          bg: "rgba(245, 158, 11, 0.12)",
-          description: "Borderline facial frequency anomalies or boundary blending inconsistencies detected."
-        };
-      case "LIKELY_FAKE":
-        return {
-          badgeClass: "badge-fake",
-          icon: <AlertOctagon size={18} className="text-rose-500" />,
-          label: "LIKELY DEEPFAKE",
-          color: "var(--color-rose, #ef4444)",
-          bg: "rgba(239, 68, 68, 0.15)",
-          description: "Strong neural synthesis fingerprints, boundary gradient anomalies, or GAN upsampling artifacts."
-        };
-      default:
-        return {
-          badgeClass: "badge-neutral",
-          icon: <HelpCircle size={18} className="text-gray-400" />,
-          label: "NO FACE LOCALIZED",
-          color: "var(--text-muted, #94a3b8)",
-          bg: "rgba(148, 163, 184, 0.1)",
-          description: "No frontal human face was localized in the image. Please upload a clear face portrait."
-        };
-    }
-  };
-
-  const vInfo = getVerdictStyle(verdict);
+  const vInfo = getVerdictMeta(verdict);
 
   return (
     <div className="workbench-panel diagnostics-panel" id="tour-diagnostics">
-      {/* Panel Header with Verdict Badge */}
       <div className="panel-header">
         <div className="panel-title">
           <ShieldCheck size={15} />
-          <span>Deepfake Forensics & Face Diagnostics</span>
+          <span>Deepfake Forensics &amp; Face Diagnostics</span>
         </div>
-        <div
-          className="verdict-pill mono"
-          style={{ color: vInfo.color, backgroundColor: vInfo.bg, borderColor: vInfo.color }}
-        >
-          {vInfo.icon}
+        <span className={`status-tag ${vInfo.statusClass}`}>
+          <VerdictGlyph variant={vInfo.glyph} size={17} />
           <span>{vInfo.label}</span>
-        </div>
+        </span>
       </div>
 
       <div className="panel-body">
-        {/* File & Timestamp Metadata with proper horizontal separation */}
-        <div className="panel-meta-row mono">
+        {/* File & Timestamp Metadata */}
+        <div className="panel-meta-row">
           <span className="meta-filename" title={result.filename}>
             {result.filename}
           </span>
-          <span className="meta-timestamp">
+          <span className="meta-timestamp mono tabular">
             {formatLocalTimestamp(result.processed_at)}
           </span>
         </div>
 
-        {/* Hero Score Box */}
-        <div className="score-hero-card" style={{ borderLeft: `4px solid ${vInfo.color}` }}>
+        {/* Open Hero Confidence Band */}
+        <div className="score-hero-band" style={{ borderLeftColor: vInfo.color }}>
           <div className="score-hero-top">
-            <span className="mono text-xs text-muted tracking-wider uppercase">
-              EFFICIENTNET-B5 NEURAL CONFIDENCE
-            </span>
+            <span className="hero-eyebrow">EfficientNet-B5 Neural Forgery Confidence</span>
           </div>
 
           <div className="score-hero-number-row">
-            <div className="score-hero-big mono" style={{ color: vInfo.color }}>
+            <div className="score-hero-big mono tabular" style={{ color: vInfo.color }}>
               {result.face_detected ? `${fakePct}%` : "—"}
             </div>
             <div className="score-hero-label-desc">
-              <div className="score-hero-summary text-sm font-medium">
-                {vInfo.description}
-              </div>
+              <div className="score-hero-summary">{vInfo.description}</div>
               {result.face_detected && (
-                <div className="score-bar-track" style={{ marginTop: "0.6rem" }}>
+                <div className="score-bar-track" style={{ marginTop: "0.75rem" }}>
                   <div
                     className="score-bar-fill"
                     style={{
                       width: `${Math.min(100, Math.max(0, result.fake_confidence * 100))}%`,
-                      backgroundColor: vInfo.color
+                      backgroundColor: vInfo.color,
                     }}
                   />
                 </div>
@@ -144,86 +136,100 @@ export default function DeepfakePanel({ result, isAnalyzing }) {
           </div>
         </div>
 
-      {/* Face Localization Telemetry */}
-      <div className="telemetry-card">
-        <div className="card-header-compact">
-          <Eye size={14} className="text-highlight" />
-          <span className="mono text-xs text-muted uppercase tracking-wider">
-            Face Localization & Preprocessing
-          </span>
-        </div>
-        <div className="metrics-compact-grid mono text-xs">
-          <div className="metric-chip">
-            <span className="text-muted">Detection Status</span>
-            <span className={result.face_detected ? "text-emerald-400 font-bold" : "text-rose-400 font-bold"}>
-              {result.face_detected ? "LOCALIZED (100%)" : "NOT DETECTED"}
-            </span>
+        {/* Face Localization Telemetry — Open Hairline Grid */}
+        <div className="telemetry-section">
+          <div className="section-subhead">
+            <Eye size={14} className="text-teal" />
+            <span>Face Localization &amp; Preprocessing</span>
           </div>
-          {result.face_bbox && (
-            <>
-              <div className="metric-chip">
-                <span className="text-muted">Face Crop Resolution</span>
-                <span className="font-semibold text-highlight">
-                  {result.face_bbox.w} × {result.face_bbox.h} px
+          <div className="stat-pair-grid">
+            <div className="stat-pair">
+              <span className="stat-pair-label">Detection Status</span>
+              <span
+                className={`stat-pair-value ${
+                  result.face_detected ? "text-status-acceptable" : "text-status-defective"
+                }`}
+              >
+                {result.face_detected ? "Localized (100%)" : "Not Detected"}
+              </span>
+            </div>
+            {result.face_bbox && (
+              <>
+                <div className="stat-pair">
+                  <span className="stat-pair-label">Face Crop Resolution</span>
+                  <span className="stat-pair-value mono tabular">
+                    {result.face_bbox.w} × {result.face_bbox.h} px
+                  </span>
+                </div>
+                <div className="stat-pair">
+                  <span className="stat-pair-label">Bounding Origin</span>
+                  <span className="stat-pair-value mono tabular">
+                    X:{result.face_bbox.x}, Y:{result.face_bbox.y}
+                  </span>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+
+        {/* Spectral & Forensic Diagnostics */}
+        {result.face_detected && stats && (
+          <div className="telemetry-section">
+            <div className="section-subhead">
+              <Cpu size={14} className="text-highlight" />
+              <span>Frequency &amp; Spectral Diagnostics</span>
+            </div>
+            <div className="stat-pair-grid">
+              <div
+                className="stat-pair"
+                title="Spectral energy outside 0.5x Nyquist frequency in 2D Fourier domain"
+              >
+                <span className="stat-pair-label">FFT HF Energy Ratio</span>
+                <span className="stat-pair-value mono tabular">
+                  {stats.fft_high_freq_ratio ?? "—"}
                 </span>
               </div>
-              <div className="metric-chip">
-                <span className="text-muted">Bounding Box Coordinates</span>
-                <span className="text-muted">
-                  X:{result.face_bbox.x}, Y:{result.face_bbox.y}
+              <div
+                className="stat-pair"
+                title="Discontinuity across 8x8 DCT grid boundaries exposing compression cues"
+              >
+                <span className="stat-pair-label">DCT Blockiness</span>
+                <span className="stat-pair-value mono tabular">
+                  {stats.dct_blockiness ?? "—"}
                 </span>
               </div>
-            </>
-          )}
-        </div>
-      </div>
-
-      {/* Spectral & Forensic Diagnostics */}
-      {result.face_detected && stats && (
-        <div className="telemetry-card">
-          <div className="card-header-compact">
-            <Cpu size={14} className="text-highlight" />
-            <span className="mono text-xs text-muted uppercase tracking-wider">
-              Frequency & Spectral Diagnostics
-            </span>
-          </div>
-          <div className="metrics-compact-grid mono text-xs">
-            <div className="metric-chip" title="Spectral energy outside 0.5x Nyquist frequency in 2D Fourier domain">
-              <span className="text-muted">FFT HF Energy Ratio</span>
-              <span className="font-bold text-highlight">
-                {stats.fft_high_freq_ratio ?? "—"}
-              </span>
-            </div>
-            <div className="metric-chip" title="Discontinuity across 8x8 DCT grid boundaries exposing compression cues">
-              <span className="text-muted">DCT Blockiness</span>
-              <span className="font-bold text-highlight">
-                {stats.dct_blockiness ?? "—"}
-              </span>
-            </div>
-            <div className="metric-chip" title="Laplacian variance measuring edge gradient sharpness">
-              <span className="text-muted">Laplacian Variance</span>
-              <span className="font-semibold">
-                {stats.laplacian_variance ?? "—"}
-              </span>
-            </div>
-            <div className="metric-chip" title="Reference-free Immerkär noise estimation">
-              <span className="text-muted">Noise Sigma (Immerkär)</span>
-              <span className="font-semibold">
-                {stats.noise_sigma ?? "—"}
-              </span>
+              <div
+                className="stat-pair"
+                title="Laplacian variance measuring edge gradient sharpness"
+              >
+                <span className="stat-pair-label">Laplacian Variance</span>
+                <span className="stat-pair-value mono tabular">
+                  {stats.laplacian_variance ?? "—"}
+                </span>
+              </div>
+              <div
+                className="stat-pair"
+                title="Reference-free Immerkär noise estimation"
+              >
+                <span className="stat-pair-label">Noise Sigma (Immerkär)</span>
+                <span className="stat-pair-value mono tabular">
+                  {stats.noise_sigma ?? "—"}
+                </span>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        )}
 
-      {/* Spatial Explainability Callout */}
-      <div className="explainability-callout mono text-xs">
-        <Zap size={14} className="text-amber-400 shrink-0" />
-        <p>
-          <strong>Grad-CAM Spatial Explainability:</strong> Switch the viewport mode above to{" "}
-          <span className="text-highlight">OVERLAY</span> or <span className="text-highlight">HEATMAP</span> to inspect which facial regions triggered the forgery activation score.
-        </p>
-      </div>
+        {/* Spatial Explainability Callout */}
+        <div className="explainability-callout">
+          <VerdictGlyph variant="insight" size={22} className="shrink-0" />
+          <p>
+            <strong>Grad-CAM Spatial Explainability:</strong> Switch the viewport mode to{" "}
+            <span className="callout-key">Overlay</span> or{" "}
+            <span className="callout-key">Raw Heatmap</span> to inspect which facial regions
+            triggered the forgery activation score.
+          </p>
+        </div>
       </div>
     </div>
   );

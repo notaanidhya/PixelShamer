@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from "react";
-import { UploadCloud, FileImage, Loader2, Film } from "lucide-react";
-import { getFileMediaType, IMAGE_EXTENSIONS, VIDEO_EXTENSIONS } from "../api/client";
+import { Loader2, FileImage } from "lucide-react";
+import { UploadIllustration } from "./ThemeIcons";
 
 const QUALITY_PRESET_SAMPLES = [
   { id: "clean", label: "Pristine Clean", file: "/samples/sample_pristine___clean.jpg", tag: "NOMINAL" },
@@ -33,8 +33,6 @@ export default function UploadZone({ onFileSelected, onPresetSelected, isAnalyzi
   const [isDragOver, setIsDragOver] = useState(false);
   const [loadingPreset, setLoadingPreset] = useState(null);
   const fileInputRef = useRef(null);
-
-  const isVideoMode = activePipeline === "deepfake";
 
   // Global Clipboard paste listener (images only — videos can't be pasted)
   useEffect(() => {
@@ -101,24 +99,23 @@ export default function UploadZone({ onFileSelected, onPresetSelected, isAnalyzi
     }
   };
 
-  // Determine what accept string to use based on current pipeline
   const acceptAttr = activePipeline === "quality" ? IMAGE_ACCEPT : ALL_ACCEPT;
 
   const dropzoneLabel = activePipeline === "deepfake"
-    ? "Drop an image or video to inspect, or browse file"
-    : "Drop an image to inspect, or browse file";
+    ? "Drop an image or video clip here, or browse from disk"
+    : "Drop an image here to inspect, browse files, or press Ctrl+V";
 
   const supportLabel = activePipeline === "deepfake"
-    ? "Images: JPEG, PNG, WEBP • Videos: MP4, MOV, AVI, MKV, WEBM • Max 100 MB"
-    : "Supported: JPEG, PNG, WEBP, BMP • Max 15 MB • Direct Paste (Ctrl+V)";
+    ? "Images: JPEG, PNG, WEBP · Videos: MP4, MOV, AVI, MKV, WEBM · Max 100 MB"
+    : "JPEG, PNG, WEBP, BMP · Max 15 MB · Clipboard paste supported";
 
   const presetSamples = activePipeline === "deepfake"
     ? DEEPFAKE_IMAGE_PRESET_SAMPLES
     : QUALITY_PRESET_SAMPLES;
 
   const presetLabel = activePipeline === "deepfake"
-    ? "Deepfake Forensics Benchmarks (Image):"
-    : "Quick Quality & Defect Presets:";
+    ? "Deepfake benchmark samples"
+    : "Quick quality & defect samples";
 
   return (
     <div className="upload-section">
@@ -144,41 +141,41 @@ export default function UploadZone({ onFileSelected, onPresetSelected, isAnalyzi
         />
 
         <div className="dropzone-content">
-          <div className={`dropzone-icon-well ${activePipeline === "deepfake" && !isAnalyzing ? "well-dual" : ""}`}>
+          <div className="dropzone-illustration-wrap">
             {isAnalyzing ? (
-              <Loader2 size={28} className="spin text-highlight" />
-            ) : activePipeline === "deepfake" ? (
-              <div className="dropzone-dual-icons">
-                <UploadCloud size={22} className="drop-icon" />
-                <span className="drop-icon-separator mono text-muted">+</span>
-                <Film size={20} className="drop-icon-video text-highlight" style={{ opacity: 0.85 }} />
+              <div className="dropzone-analyzing-ring">
+                <Loader2 size={28} className="spin text-highlight" />
               </div>
             ) : (
-              <UploadCloud size={28} className="drop-icon" />
+              <UploadIllustration
+                size={60}
+                mode={activePipeline === "deepfake" ? "deepfake" : "quality"}
+              />
             )}
           </div>
           <div className="dropzone-text">
             <span className="primary-prompt">
-              {isAnalyzing ? "Executing Neural Forensic Inference..." : dropzoneLabel}
+              {isAnalyzing ? "Running Neural Forensic Inference…" : dropzoneLabel}
             </span>
-            <span className="secondary-prompt mono">
+            <span className="secondary-prompt">
               {supportLabel}
             </span>
           </div>
         </div>
       </div>
 
-      {/* 1-Click Preset Samples Matrix */}
+      {/* Unboxed Quick Benchmark Samples Shelf */}
       <div className="preset-bar" id="tour-preset-chips">
-        <div className="preset-header mono">
-          <FileImage size={13} className="text-secondary" />
-          <span>{presetLabel}</span>
+        <div className="preset-header">
+          <FileImage size={14} className="text-secondary" />
+          <span>{presetLabel}:</span>
         </div>
         <div className="preset-chips-grid">
           {presetSamples.map((preset) => (
             <button
               key={preset.id}
-              className="preset-btn mono"
+              type="button"
+              className={`preset-btn ${loadingPreset === preset.id ? "is-loading" : ""}`}
               disabled={isAnalyzing}
               onClick={() => handlePresetClick(preset)}
             >
@@ -191,7 +188,7 @@ export default function UploadZone({ onFileSelected, onPresetSelected, isAnalyzi
                       ? preset.isReal ? "tag-real" : "tag-fake"
                       : `tag-${preset.id}`
                   }`}
-                ></span>
+                />
               )}
               <span className="preset-name">{preset.label}</span>
             </button>

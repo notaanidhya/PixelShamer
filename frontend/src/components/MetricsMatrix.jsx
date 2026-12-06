@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { ChevronDown, ChevronUp, BarChart2 } from "lucide-react";
+import { MetricCategoryGlyph } from "./ThemeIcons";
 
 export default function MetricsMatrix({ statistics, pipeline = "quality", result = null }) {
   const [isOpen, setIsOpen] = useState(true);
@@ -12,6 +13,7 @@ export default function MetricsMatrix({ statistics, pipeline = "quality", result
 
   const metricGroups = [
     {
+      glyph: "sharpness",
       category: "Sharpness & Focus",
       items: [
         { key: "laplacian_variance", label: "Laplacian Variance", val: all.laplacian_variance ?? statistics.laplacian_variance, unit: "var" },
@@ -21,6 +23,7 @@ export default function MetricsMatrix({ statistics, pipeline = "quality", result
       ],
     },
     {
+      glyph: "exposure",
       category: "Exposure & Dynamic Range",
       items: [
         { key: "mean_luminance", label: "Mean Luminance", val: all.mean_luminance ?? statistics.mean_luminance, unit: "/255" },
@@ -32,6 +35,7 @@ export default function MetricsMatrix({ statistics, pipeline = "quality", result
       ],
     },
     {
+      glyph: "noise",
       category: "Noise & Structural Texture",
       items: [
         { key: "noise_sigma_immerkaar", label: "Immerkär Noise σ", val: all.noise_sigma_immerkaar ?? statistics.noise_sigma_immerkaar ?? statistics.noise_sigma, unit: "σ" },
@@ -43,6 +47,7 @@ export default function MetricsMatrix({ statistics, pipeline = "quality", result
       ],
     },
     {
+      glyph: "color",
       category: isDeepfake ? "Color & Compression Artifacts" : "Color, Compression & Anomaly",
       items: [
         { key: "mean_saturation", label: "HSV Mean Saturation", val: all.mean_saturation ?? statistics.mean_saturation, unit: "0-1" },
@@ -58,6 +63,7 @@ export default function MetricsMatrix({ statistics, pipeline = "quality", result
     ...(isDeepfake
       ? [
           {
+            glyph: "deepfake",
             category: "Deepfake Forensics & Geometry",
             items: [
               {
@@ -118,7 +124,11 @@ export default function MetricsMatrix({ statistics, pipeline = "quality", result
 
   return (
     <div className="workbench-panel metrics-panel" id="tour-metrics-matrix">
-      <button className="metrics-toggle-header" onClick={() => setIsOpen(!isOpen)}>
+      <button
+        type="button"
+        className="metrics-toggle-header"
+        onClick={() => setIsOpen(!isOpen)}
+      >
         <div className="panel-title">
           <BarChart2 size={15} />
           <span>
@@ -127,8 +137,8 @@ export default function MetricsMatrix({ statistics, pipeline = "quality", result
               : "Extracted 22-Metric Computer Vision Matrix"}
           </span>
         </div>
-        <div className="toggle-indicator mono">
-          <span>{isOpen ? "COLLAPSE TELEMETRY" : "EXPAND TELEMETRY"}</span>
+        <div className="toggle-indicator">
+          <span>{isOpen ? "Collapse Telemetry" : "Expand Telemetry"}</span>
           {isOpen ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
         </div>
       </button>
@@ -137,15 +147,18 @@ export default function MetricsMatrix({ statistics, pipeline = "quality", result
         <div className="metrics-body">
           <div className="metrics-groups-grid">
             {metricGroups.map((grp, gIdx) => (
-              <div key={gIdx} className="metric-group-card">
-                <div className="metric-group-title mono">{grp.category}</div>
-                <div className="metric-rows-table mono">
+              <div key={gIdx} className="metric-group-section">
+                <div className="metric-group-header">
+                  <MetricCategoryGlyph category={grp.glyph} size={20} />
+                  <span className="metric-group-title">{grp.category}</span>
+                </div>
+                <div className="metric-rows-table">
                   {grp.items.map((m, mIdx) => (
                     <div key={mIdx} className="metric-row-item">
-                      <span className="metric-label text-secondary">{m.label}</span>
+                      <span className="metric-label">{m.label}</span>
                       <div className="metric-value-box">
-                        <span className="metric-val text-highlight">{formatValue(m.val)}</span>
-                        {m.unit && <span className="metric-unit text-muted">{m.unit}</span>}
+                        <span className="metric-val mono tabular">{formatValue(m.val)}</span>
+                        {m.unit && <span className="metric-unit mono">{m.unit}</span>}
                       </div>
                     </div>
                   ))}

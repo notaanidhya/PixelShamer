@@ -1,117 +1,116 @@
 import React, { useEffect, useState } from "react";
-import { Activity, Layers, History, ShieldCheck, RefreshCw, HelpCircle } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import { checkHealth } from "../api/client";
+import { BrandEmblem } from "./ThemeIcons";
 
-export default function Header({ activeTab, onTabChange, onStartTour, activePipeline = "quality", onPipelineChange }) {
-  const [health, setHealth] = useState({ status: "checking", models_loaded: false, deepfake_models_loaded: false, latency: null });
-
-  const fetchHealth = async () => {
-    try {
-      const data = await checkHealth();
-      setHealth({
-        status: data.status === "ok" ? "online" : "degraded",
-        models_loaded: data.models_loaded,
-        deepfake_models_loaded: data.deepfake_models_loaded,
-        latency: data.latency,
-      });
-    } catch (err) {
-      setHealth({ status: "offline", models_loaded: false, deepfake_models_loaded: false, latency: null });
-    }
-  };
+export default function Header({ activeTab, onTabChange }) {
+  const [health, setHealth] = useState({
+    status: "checking",
+    models_loaded: false,
+    deepfake_models_loaded: false,
+    latency: null,
+  });
 
   useEffect(() => {
-    fetchHealth();
-    const interval = setInterval(fetchHealth, 25000);
-    return () => clearInterval(interval);
+    let isMounted = true;
+
+    const loadHealth = async () => {
+      try {
+        const data = await checkHealth();
+        if (!isMounted) return;
+        setHealth({
+          status: data.status === "ok" ? "online" : "degraded",
+          models_loaded: data.models_loaded,
+          deepfake_models_loaded: data.deepfake_models_loaded,
+          latency: data.latency,
+        });
+      } catch {
+        if (!isMounted) return;
+        setHealth({
+          status: "offline",
+          models_loaded: false,
+          deepfake_models_loaded: false,
+          latency: null,
+        });
+      }
+    };
+
+    loadHealth();
+    const interval = setInterval(loadHealth, 25000);
+    return () => {
+      isMounted = false;
+      clearInterval(interval);
+    };
   }, []);
 
   return (
     <header className="site-header">
       <div className="header-inner">
-        {/* Brand identity */}
-        <div className="brand-section">
-          <div className="brand-logo">
-            <Layers size={18} className="text-highlight" />
+        {/* Brand identity — clicks return to Overview */}
+        <button
+          type="button"
+          className="brand-section brand-button"
+          onClick={() => onTabChange("overview")}
+          title="Return to PixelShamer Overview"
+        >
+          <BrandEmblem size={34} className="brand-emblem-svg" />
+          <div className="brand-text-group">
+            <span className="brand-title serif">
+              Pixel<span className="brand-sub">Shamer</span>
+            </span>
+            <span className="brand-tagline">Media Forensics</span>
           </div>
-          <div className="brand-title">
-            Pixel<span className="brand-sub">Shamer</span>
-          </div>
-        </div>
+        </button>
 
-        {/* Forensic Pipeline Mode Switcher */}
-        <div className="pipeline-switcher mono">
+        {/* Open Architectural Underlined Navigation */}
+        <nav className="header-nav" aria-label="Primary Navigation">
           <button
             type="button"
-            className={`pipeline-btn ${activePipeline === "quality" ? "active" : ""}`}
-            onClick={() => onPipelineChange("quality")}
-            title="Switch to Image Quality Assessment & Surface Defect Localization"
+            className={`nav-tab ${activeTab === "overview" ? "active" : ""}`}
+            onClick={() => onTabChange("overview")}
           >
-            <Activity size={14} />
-            <span>Quality & Defect</span>
+            Overview
           </button>
           <button
             type="button"
-            className={`pipeline-btn ${(activePipeline === "deepfake" || activePipeline === "video_deepfake") ? "active" : ""}`}
-            onClick={() => onPipelineChange("deepfake")}
-            title="Switch to Deepfake Face Forgery Detection & Grad-CAM Analysis"
-          >
-            <ShieldCheck size={14} />
-            <span>Deepfake Detection</span>
-          </button>
-        </div>
-
-        {/* View Switcher Tabs */}
-        <nav className="header-nav mono" id="tour-nav-tabs">
-          <button
             className={`nav-tab ${activeTab === "workspace" ? "active" : ""}`}
             onClick={() => onTabChange("workspace")}
             id="tour-workspace-nav"
           >
-            <Activity size={14} />
-            <span>Workbench</span>
+            Workbench
           </button>
           <button
+            type="button"
             className={`nav-tab ${activeTab === "history" ? "active" : ""}`}
             onClick={() => onTabChange("history")}
             id="tour-history-nav"
           >
-            <History size={14} />
-            <span>Audit History</span>
+            Audit History
           </button>
         </nav>
 
-        {/* Guided Tour Trigger Button */}
-        <button
-          className="header-tour-btn mono tour-launch-btn"
-          onClick={onStartTour}
-          title="Launch Interactive Guided Tour"
-        >
-          <HelpCircle size={14} />
-          <span>Guided Tour</span>
-        </button>
-
-        {/* System Telemetry & Health */}
+        {/* Quiet Inline Health Readout */}
         <div className="header-status">
           {health.status === "online" ? (
-            <div className="telemetry-badge online mono">
-              <span className="status-dot online"></span>
-              <span>API ONLINE</span>
-              {health.latency && <span className="latency">({health.latency}ms)</span>}
+            <div className="telemetry-badge online" title="Local inference backend status">
+              <span className="status-dot online" />
+              <span className="telemetry-label">API Online</span>
+              {health.latency != null && (
+                <span className="latency mono tabular">{health.latency}ms</span>
+              )}
               {health.models_loaded && (
-                <span className="models-tag">
-                  <ShieldCheck size={12} /> MODELS READY
-                </span>
+                <span className="models-tag">Models Ready</span>
               )}
             </div>
           ) : health.status === "checking" ? (
-            <div className="telemetry-badge checking mono">
-              <RefreshCw size={12} className="spin" />
-              <span>CONNECTING...</span>
+            <div className="telemetry-badge checking">
+              <RefreshCw size={13} className="spin" />
+              <span>Connecting…</span>
             </div>
           ) : (
-            <div className="telemetry-badge offline mono">
-              <span className="status-dot offline"></span>
-              <span>BACKEND OFFLINE</span>
+            <div className="telemetry-badge offline">
+              <span className="status-dot offline" />
+              <span>Backend Offline</span>
             </div>
           )}
         </div>

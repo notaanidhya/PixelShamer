@@ -18,16 +18,16 @@
 }
 
 .tour-mask-bg {
-  fill: rgba(5, 22, 25, 0.82);
+  fill: rgba(15, 23, 42, 0.5);
   backdrop-filter: blur(3px);
 }
 
 .tour-spotlight-pulse {
   position: fixed;
   pointer-events: none;
-  border: 2px solid var(--text-highlight);
+  border: 2px solid var(--accent-primary);
   border-radius: var(--radius-sm);
-  box-shadow: 0 0 0 4px rgba(139, 187, 146, 0.25), 0 0 25px rgba(42, 131, 95, 0.35);
+  box-shadow: 0 0 0 4px rgba(79, 70, 229, 0.2), 0 0 22px rgba(6, 182, 212, 0.25);
   transition: all 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
   z-index: 10000;
   animation: tour-spotlight-breathe 2.4s ease-in-out infinite;
@@ -35,12 +35,12 @@
 
 @keyframes tour-spotlight-breathe {
   0%, 100% {
-    box-shadow: 0 0 0 3px rgba(139, 187, 146, 0.3), 0 0 15px rgba(42, 131, 95, 0.3);
-    border-color: var(--text-highlight);
+    box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.22), 0 0 14px rgba(6, 182, 212, 0.2);
+    border-color: var(--accent-primary);
   }
   50% {
-    box-shadow: 0 0 0 6px rgba(139, 187, 146, 0.5), 0 0 30px rgba(139, 187, 146, 0.4);
-    border-color: #a8d5ad;
+    box-shadow: 0 0 0 6px rgba(79, 70, 229, 0.35), 0 0 26px rgba(6, 182, 212, 0.32);
+    border-color: var(--accent-secondary);
   }
 }
 
@@ -51,9 +51,9 @@
   width: 420px;
   max-width: calc(100vw - 32px);
   background: var(--panel-surface-elevated);
-  border: 1px solid var(--border-strong);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
-  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(139, 187, 146, 0.15);
+  box-shadow: var(--shadow-lg);
   padding: 1.25rem;
   transition: all 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
   color: var(--text-primary);
@@ -83,11 +83,11 @@
 }
 
 .tour-step-badge.intro-badge {
-  color: var(--accent-bright);
-  background: rgba(139, 187, 146, 0.12);
+  color: var(--accent-primary);
+  background: var(--accent-soft);
   padding: 0.2rem 0.55rem;
   border-radius: var(--radius-sm);
-  border: 1px solid rgba(139, 187, 146, 0.28);
+  border: 1px solid var(--accent-border);
 }
 
 .tour-step-dot {
@@ -99,8 +99,8 @@
 }
 
 .tour-step-dot.intro-dot {
-  background: var(--accent-bright);
-  box-shadow: 0 0 8px rgba(139, 187, 146, 0.8);
+  background: var(--accent-secondary);
+  box-shadow: 0 0 8px rgba(6, 182, 212, 0.55);
   animation: tour-intro-pulse 2s ease-in-out infinite;
 }
 
@@ -130,7 +130,7 @@
 
 .tour-close-btn:hover {
   color: var(--text-primary);
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--bg-well);
 }
 
 .tour-title {

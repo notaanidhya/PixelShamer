@@ -1,24 +1,23 @@
-import React, { useState, useEffect } from "react";
-import { Eye, Layers, Sliders } from "lucide-react";
+import React, { useState } from "react";
+import { Layers, Sliders } from "lucide-react";
 import { getAssetUrl, formatLocalTimestamp } from "../api/client";
+import { UploadIllustration } from "./ThemeIcons";
 
 export default function ImageViewer({ result, previewUrl, isAnalyzing }) {
   const [viewMode, setViewMode] = useState("overlay"); // "original", "heatmap", "overlay"
   const [overlayOpacity, setOverlayOpacity] = useState(70);
-  const [imageMeta, setImageMeta] = useState({ width: null, height: null });
-
-  // Reset metadata when previewUrl or image changes
-  useEffect(() => {
-    setImageMeta({ width: null, height: null });
-  }, [previewUrl]);
+  const [imageMeta, setImageMeta] = useState({ src: null, width: null, height: null });
 
   // While analyzing, strictly suppress the previous image's heatmap overlay
   const originalSrc = previewUrl || (result?.image_url ? getAssetUrl(result.image_url) : null);
-  const heatmapSrc = (!isAnalyzing && result?.heatmap_url) ? getAssetUrl(result.heatmap_url) : null;
+  const heatmapSrc = !isAnalyzing && result?.heatmap_url ? getAssetUrl(result.heatmap_url) : null;
 
-  // Read natural dimensions
+  const activeDimensions =
+    imageMeta.src === originalSrc && imageMeta.width ? imageMeta : null;
+
   const handleImageLoaded = (e) => {
     setImageMeta({
+      src: originalSrc,
       width: e.target.naturalWidth,
       height: e.target.naturalHeight,
     });
@@ -32,22 +31,25 @@ export default function ImageViewer({ result, previewUrl, isAnalyzing }) {
           <span>Spatial Inspection Viewport</span>
         </div>
 
-        {/* View mode toggle tabs (Geometric / Monospace - No generic pills) */}
+        {/* View mode toggle tabs */}
         {heatmapSrc && !isAnalyzing && (
-          <div className="view-mode-tabs mono">
+          <div className="view-mode-tabs">
             <button
+              type="button"
               className={`mode-tab ${viewMode === "original" ? "active" : ""}`}
               onClick={() => setViewMode("original")}
             >
               Original
             </button>
             <button
+              type="button"
               className={`mode-tab ${viewMode === "overlay" ? "active" : ""}`}
               onClick={() => setViewMode("overlay")}
             >
-              Overlay ({overlayOpacity}%)
+              Overlay <span className="mono tabular">({overlayOpacity}%)</span>
             </button>
             <button
+              type="button"
               className={`mode-tab ${viewMode === "heatmap" ? "active" : ""}`}
               onClick={() => setViewMode("heatmap")}
             >
@@ -60,7 +62,6 @@ export default function ImageViewer({ result, previewUrl, isAnalyzing }) {
       <div className="image-viewport-container">
         {originalSrc ? (
           <div className="image-canvas-wrapper">
-            {/* Base Image with explicit key so React remounts on source change */}
             <img
               key={originalSrc}
               src={viewMode === "heatmap" && heatmapSrc && !isAnalyzing ? heatmapSrc : originalSrc}
@@ -69,7 +70,6 @@ export default function ImageViewer({ result, previewUrl, isAnalyzing }) {
               onLoad={handleImageLoaded}
             />
 
-            {/* Overlay Layer (Shown strictly when not analyzing and heatmap is available) */}
             {viewMode === "overlay" && heatmapSrc && !isAnalyzing && (
               <img
                 key={`overlay-${heatmapSrc}`}
@@ -80,21 +80,20 @@ export default function ImageViewer({ result, previewUrl, isAnalyzing }) {
               />
             )}
 
-            {/* Active Scanning Animation while model processes the new image */}
             {isAnalyzing && (
               <div className="viewport-scanning-overlay">
-                <div className="scanning-beam"></div>
-                <div className="scanning-pill mono">
-                  <span className="pulse-dot"></span>
-                  <span>ANALYZING IMAGE TELEMETRY...</span>
+                <div className="scanning-beam" />
+                <div className="scanning-pill">
+                  <span className="pulse-dot" />
+                  <span>Analyzing Image Telemetry…</span>
                 </div>
               </div>
             )}
           </div>
         ) : (
-          <div className="empty-viewport mono">
-            <Eye size={36} className="text-muted" />
-            <span>Select or drop an image above to begin diagnostic inspection.</span>
+          <div className="empty-viewport">
+            <UploadIllustration size={52} mode="quality" />
+            <span>Select a sample above or drop an image to begin inspection.</span>
           </div>
         )}
       </div>
@@ -102,32 +101,37 @@ export default function ImageViewer({ result, previewUrl, isAnalyzing }) {
       {/* Viewport Footer Telemetry & Controls */}
       {originalSrc && (
         <div className="viewport-footer">
-          {/* Metadata telemetry */}
-          <div className="viewport-meta mono">
+          <div className="viewport-meta">
             <span className="meta-item">
-              <span className="text-muted">FILE:</span>{" "}
-              {isAnalyzing
-                ? "Processing Frame..."
-                : (result?.filename || previewUrl?.split("/").pop() || "Input Stream")}
+              <span className="meta-label">File</span>{" "}
+              <span className="mono tabular">
+                {isAnalyzing
+                  ? "Processing…"
+                  : (result?.filename || previewUrl?.split("/").pop() || "Input Stream")}
+              </span>
             </span>
-            {imageMeta.width && (
+            {activeDimensions && (
               <span className="meta-item">
-                <span className="text-muted">RES:</span> {imageMeta.width}×{imageMeta.height} px
+                <span className="meta-label">Res</span>{" "}
+                <span className="mono tabular">
+                  {activeDimensions.width}×{activeDimensions.height} px
+                </span>
               </span>
             )}
             {!isAnalyzing && result?.processed_at && (
               <span className="meta-item">
-                <span className="text-muted">ANALYZED:</span>{" "}
-                {formatLocalTimestamp(result.processed_at, "time")}
+                <span className="meta-label">Analyzed</span>{" "}
+                <span className="mono tabular">
+                  {formatLocalTimestamp(result.processed_at, "time")}
+                </span>
               </span>
             )}
           </div>
 
-          {/* Opacity slider for Overlay Mode */}
           {heatmapSrc && !isAnalyzing && viewMode === "overlay" && (
-            <div className="opacity-slider-control mono">
+            <div className="opacity-slider-control">
               <Sliders size={13} className="text-secondary" />
-              <span>Heatmap Blend:</span>
+              <span>Heatmap Blend</span>
               <input
                 type="range"
                 min="10"
@@ -135,8 +139,9 @@ export default function ImageViewer({ result, previewUrl, isAnalyzing }) {
                 value={overlayOpacity}
                 onChange={(e) => setOverlayOpacity(Number(e.target.value))}
                 className="opacity-slider"
+                aria-label="Heatmap overlay opacity"
               />
-              <span className="slider-value">{overlayOpacity}%</span>
+              <span className="slider-value mono tabular">{overlayOpacity}%</span>
             </div>
           )}
         </div>
